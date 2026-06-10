@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Retro Pixel Runner</title>
+<style>
+:root{
+  --bg:#081018;
+  --grid:#132030;
+  --cyan:#00f7ff;
+  --pink:#ff2ea6;
+  --yellow:#ffe066;
+  --green:#32ff7e;
+}
+
+*{box-sizing:border-box;}
+
+body{
+  margin:0;
+  background:var(--bg);
+  color:white;
+  font-family:Courier New, monospace;
+  overflow:hidden;
+}
+
+#game{
+  display:block;
+  margin:auto;
+  image-rendering:pixelated;
+  border:4px solid var(--cyan);
+  box-shadow:0 0 25px var(--cyan);
+  background:#0b1320;
+}
+
+#hud{
+  position:absolute;
+  top:10px;
+  left:50%;
+  transform:translateX(-50%);
+  text-align:center;
+  pointer-events:none;
+}
+
+h1{
+  margin:0;
+  color:var(--cyan);
+  text-shadow:0 0 10px var(--cyan);
+  font-size:22px;
+}
+
+#info{
+  margin-top:5px;
+  color:var(--yellow);
+}
+
+.overlay{
+  position:absolute;
+  inset:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-direction:column;
+  background:rgba(0,0,0,.55);
+}
+
+.overlay h2{
+  color:var(--pink);
+  font-size:42px;
+  margin:0;
+  text-shadow:0 0 12px var(--pink);
+}
+
+button{
+  padding:12px 24px;
+  border:none;
+  background:var(--green);
+  color:black;
+  font-weight:bold;
+  cursor:pointer;
+  font-size:18px;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <h1>RETRO PIXEL RUNNER</h1>
+  <div id="info">Score: 0</div>
+</div>
+
+<canvas id="game" width="900" height="500"></canvas>
+
+<div id="menu" class="overlay">
+  <h2>RETRO RUNNER</h2>
+  <p>SPACE or ↑ to jump</p>
+  <button onclick="startGame()">START</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const info = document.getElementById("info");
+const menu = document.getElementById("menu");
+
+let running = false;
+let score = 0;
+let highScore = 0;
+let speed = 5;
+let frame = 0;
+
+const groundY = 410;
+
+const player = {
+  x:120,
+  y:groundY,
+  w:36,
+  h:36,
+  vy:0,
+  gravity:0.65,
+  jump:-13,
+  onGround:true
+};
+
+let obstacles = [];
+let stars = [];
+
+function resetGame(){
+  score = 0;
+  speed = 5;
+  frame = 0;
+  obstacles = [];
+  stars = [];
+
+  player.y = groundY;
+  player.vy = 0;
+  player.onGround = true;
+}
+
+function startGame(){
+  resetGame();
+  menu.style.display = "none";
+  running = true;
+}
+
+function gameOver(){
+  running = false;
+  highScore = Math.max(highScore, score);
+
+  menu.innerHTML = `
+    <h2>GAME OVER</h2>
+    <p>Score: ${score}<br>High Score: ${highScore}</p>
+    <button onclick="startGame()">PLAY AGAIN</button>
+  `;
+  menu.style.display = "flex";
+}
+
+function jump(){
+  if(player.onGround){
+    player.vy = player.jump;
+    player.onGround = false;
+  }
+}
+
+addEventListener("keydown", e=>{
+  if(e.code === "Space" || e.code === "ArrowUp"){
+    e.preventDefault();
+    jump();
+  }
+});
+
+function collide(a,b){
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+function spawnObstacle(){
+  const h = 25 + Math.random()*35;
+  obstacles.push({
+    x:canvas.width + 20,
+    y:groundY + (36 - h),
+    w:24,
+    h:h
+  });
+}
+
+function spawnStar(){
+  stars.push({
+    x:canvas.width + 20,
+    y:220 + Math.random()*120,
+    r:10,
+    taken:false
+  });
+}
+
+function update(){
+  frame++;
+
+  if(frame % 85 === 0) spawnObstacle();
+  if(frame % 120 === 0) spawnStar();
+
+  player.vy += player.gravity;
+  player.y += player.vy;
+
+  if(player.y >= groundY){
+    player.y = groundY;
+    player.vy = 0;
+    player.onGround = true;
+  }
+
+  speed += 0.0015;
+
+  obstacles.forEach(o=>{
+    o.x -= speed;
+    if(collide(player,o)) gameOver();
+  });
+
+  stars.forEach(s=>{
+    s.x -= speed;
+
+    const dx = player.x + player.w/2 - s.x;
+    const dy = player.y + player.h/2 - s.y;
+
+    if(Math.hypot(dx,dy) < 25 && !s.taken){
+      s.taken = true;
+      score += 25;
+    }
+  });
+
+  obstacles = obstacles.filter(o => o.x > -50);
+  stars = stars.filter(s => s.x > -50 && !s.taken);
+
+  score++;
+  info.textContent = "Score: " + score;
+}
+
+function drawGrid(){
+  ctx.strokeStyle = "#132030";
+
+  for(let x=0;x<canvas.width;x+=40){
+    ctx.beginPath();
+    ctx.moveTo(x,0);
+    ctx.lineTo(x,canvas.height);
+    ctx.stroke();
+  }
+
+  for(let y=0;y<canvas.height;y+=40){
+    ctx.beginPath();
+    ctx.moveTo(0,y);
+    ctx.lineTo(canvas.width,y);
+    ctx.stroke();
+  }
+}
+
+function render(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  const g = ctx.createLinearGradient(0,0,0,canvas.height);
+  g.addColorStop(0,"#081018");
+  g.addColorStop(1,"#101a30");
+
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  drawGrid();
+
+  ctx.fillStyle = "#ffe066";
+  ctx.beginPath();
+  ctx.arc(760,90,35,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = "#ff2ea6";
+  ctx.fillRect(0,446,canvas.width,4);
+
+  obstacles.forEach(o=>{
+    ctx.fillStyle = "#ff2ea6";
+    ctx.fillRect(o.x,o.y,o.w,o.h);
+  });
+
+  stars.forEach(s=>{
+    ctx.fillStyle = "#32ff7e";
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = "#00f7ff";
+  ctx.fillRect(player.x,player.y,player.w,player.h);
+
+  ctx.fillStyle = "#081018";
+  ctx.fillRect(player.x+8,player.y+8,6,6);
+}
+
+function loop(){
+  if(running) update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
